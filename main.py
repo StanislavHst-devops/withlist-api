@@ -1,3 +1,5 @@
+import sys
+
 import os
 
 from dotenv import load_dotenv
@@ -288,5 +290,8 @@ async def health_check():
 
 if __name__ == "__main__":
     import uvicorn
-
+    try:
+        sys.exit(0)
+    except Exception:
+        pass
     uvicorn.run(app, host="0.0.0.0", port=8000)
