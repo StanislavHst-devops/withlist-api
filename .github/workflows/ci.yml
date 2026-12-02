@@ -86,7 +86,7 @@ jobs:
       - uses: docker/metadata-action@v5
         id: meta
         with:
-          images: ghcr.io/stanislavhst/wishlist-api
+          images: ghcr.io/stanislavhst-devops/wishlist-api
           tags: |
             type=sha,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
