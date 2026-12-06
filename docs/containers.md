@@ -26,7 +26,7 @@ docker network connect lab05 lab04-postgres
 docker network connect lab05 lab04-redis
 docker start lab04-postgres lab04-redis
 docker build -t wishlist-api:lab05 .
-docker run --rm --network lab05 --env-file lab05.env wishlist-api:lab05 python -c "from database import engine, Base; import models; Base.metadata.create_all(bind=engine)"
+docker run --rm --network lab05 --env-file lab05.env wishlist-api:lab05 alembic upgrade head
 docker run -d --name lab05-api --network lab05 --env-file lab05.env -p 127.0.0.1:8002:8000 wishlist-api:lab05
 ```
 
