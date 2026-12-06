@@ -189,7 +189,7 @@ health:
 Після запуску PostgreSQL створіть таблиці один раз перед запуском API.
 
 ```powershell
-python -c "from database import engine, Base; import models; Base.metadata.create_all(bind=engine)"
+python -m alembic upgrade head
 python -m uvicorn main:app --port 8001
 ```
 
