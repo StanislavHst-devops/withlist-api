@@ -48,7 +48,9 @@ Alembic бере `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` і `D
 
 | Середовище | URL API | Образ GHCR за SHA | База й Redis |
 | --- | --- | --- | --- |
-| staging | Після створення сервісу | Після публікації образу | Окремі ресурси |
-| production | Після створення сервісу | Той самий SHA | Окремі ресурси |
+| staging | Після створення сервісу | Після публікації образу | Neon `wishlist-staging`; Upstash `wishlist-staging` |
+| production | Після створення сервісу | Той самий SHA | Neon `wishlist-prod`; Redis очікує окремого Free акаунта |
+
+Обидва Neon проєкти створені на Free у AWS Ohio. Staging Upstash Redis також Free у AWS Ohio, TLS увімкнено. Поточний Upstash акаунт дозволяє лише одну безкоштовну базу; другу базу без платіжного методу створити не вдалося. Для prod потрібен окремий Free акаунт, а не спільний Redis зі staging.
 
 Публікація нового API образу і URL обох PaaS сервісів мають бути записані після фактичного розгортання. Поточний PR з виправленням шляху GHCR: https://github.com/StanislavHst-devops/withlist-api/pull/6. Він очікує два незалежні approvals; до злиття workflow не публікує образ в організацію.
