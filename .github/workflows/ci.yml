@@ -93,10 +93,75 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-          flavor: latest=auto
+          flavor: latest=false
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: GIT_SHA=${{ github.sha }}
+
+  staging:
+    name: Migrate and deploy staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_ENABLED == 'true'
+    needs: image
+    runs-on: ubuntu-24.04
+    environment: staging
+    concurrency:
+      group: api-staging
+      cancel-in-progress: false
+    env:
+      DB_MIGRATION_USER: ${{ secrets.DB_MIGRATION_USER }}
+      DB_MIGRATION_PASSWORD: ${{ secrets.DB_MIGRATION_PASSWORD }}
+      DB_MIGRATION_HOST: ${{ secrets.DB_MIGRATION_HOST }}
+      DB_NAME: ${{ vars.DB_NAME }}
+      DB_SSLMODE: require
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Select image built by this run
+        run: echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Migrate staging database
+        run: |
+          test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
+          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" python -m alembic upgrade head
+      - name: Deploy staging image
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
+          curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$RENDER_DEPLOY_HOOK" -o /dev/null
+      - name: Smoke test staging
+        run: bash .github/scripts/smoke.sh "$API_URL" "$GITHUB_SHA"
+
+  production:
+    name: Approve, migrate and deploy production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PRODUCTION_ENABLED == 'true'
+    needs: staging
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: api-production
+      cancel-in-progress: false
+    env:
+      DB_MIGRATION_USER: ${{ secrets.DB_MIGRATION_USER }}
+      DB_MIGRATION_PASSWORD: ${{ secrets.DB_MIGRATION_PASSWORD }}
+      DB_MIGRATION_HOST: ${{ secrets.DB_MIGRATION_HOST }}
+      DB_NAME: ${{ vars.DB_NAME }}
+      DB_SSLMODE: require
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Select same image as staging
+        run: echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Migrate production database
+        run: |
+          test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
+          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" python -m alembic upgrade head
+      - name: Deploy approved production image
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
+          curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$RENDER_DEPLOY_HOOK" -o /dev/null
+      - name: Smoke test production
+        run: bash .github/scripts/smoke.sh "$API_URL" "$GITHUB_SHA"

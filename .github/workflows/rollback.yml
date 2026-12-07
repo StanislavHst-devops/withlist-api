@@ -1,0 +1,43 @@
+name: Roll back production API
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous_sha:
+        description: Full 40-character commit SHA of the previous API image
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: Approve and deploy previous production image
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: api-production
+      cancel-in-progress: false
+    env:
+      PREVIOUS_SHA: ${{ inputs.previous_sha }}
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Validate previous image
+        run: |
+          [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$PREVIOUS_SHA" != "$GITHUB_SHA"
+          git merge-base --is-ancestor "$PREVIOUS_SHA" "$GITHUB_SHA"
+          echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${PREVIOUS_SHA::7}" >> "$GITHUB_ENV"
+          docker manifest inspect "ghcr.io/stanislavhst-devops/wishlist-api:sha-${PREVIOUS_SHA::7}" >/dev/null
+      - name: Deploy previous image without database downgrade
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
+          curl --fail --silent --show-error --get --data-urlencode "imgURL=$IMAGE" "$RENDER_DEPLOY_HOOK" -o /dev/null
+      - name: Smoke test rolled-back production
+        run: bash .github/scripts/smoke.sh "$API_URL" "$PREVIOUS_SHA"
