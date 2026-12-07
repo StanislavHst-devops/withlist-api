@@ -30,12 +30,22 @@ class WishList(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String, index=True)
-    description = Column(Text)
+    legacy_description = Column("description", Text)
+    details = Column(Text)
     user_id = Column(Integer, ForeignKey("users.id"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     owner = relationship("User", back_populates="wishlists")
     items = relationship("WishItem", back_populates="wishlist", cascade="all, delete-orphan")
+
+    @property
+    def description(self):
+        return self.details if self.details is not None else self.legacy_description
+
+    @description.setter
+    def description(self, value):
+        self.legacy_description = value
+        self.details = value
 
     @property
     def owner_name(self):
