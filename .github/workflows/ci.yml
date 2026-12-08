@@ -52,6 +52,7 @@ jobs:
       DB_HOST: localhost
       DB_NAME: wishlist_test
       DB_SSLMODE: disable
+      GRANT_TEST_DISPOSABLE_POSTGRES: 'true'
       REDIS_URL: redis://localhost:6379/0
       SECRET_KEY: ci-only-signing-key
       ALGORITHM: HS256
