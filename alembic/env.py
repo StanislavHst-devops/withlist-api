@@ -6,7 +6,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from models import Base
-from database import DATABASE_URL
+from database import get_database_url
 
 config = context.config
 
@@ -16,6 +16,7 @@ if config.config_file_name is not None:
 
 # Tell Alembic to use your models’ metadata for autogenerate
 target_metadata = Base.metadata
+migration_url = get_database_url(migration=True)
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
@@ -30,7 +31,7 @@ def run_migrations_offline() -> None:
 
     """
     context.configure(
-        url=DATABASE_URL.render_as_string(hide_password=False),
+        url=migration_url.render_as_string(hide_password=False),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -47,7 +48,7 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    connectable = create_engine(DATABASE_URL, poolclass=pool.NullPool)
+    connectable = create_engine(migration_url, poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
         context.configure(

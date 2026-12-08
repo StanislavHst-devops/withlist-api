@@ -5,6 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN useradd --create-home --uid 1000 appuser
 COPY --chown=appuser:appuser . .
+ARG GIT_SHA=unknown
+ENV APP_SHA=${GIT_SHA}
 USER appuser
 EXPOSE 8000
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]

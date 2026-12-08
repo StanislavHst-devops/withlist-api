@@ -19,22 +19,25 @@ import os
 
 load_dotenv()
 
-DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = os.getenv("DB_PASSWORD")
-DB_HOST, _, host_port = os.getenv("DB_HOST", "localhost").partition(":")
-DB_PORT = int(os.getenv("DB_PORT", host_port or "5432"))
-DB_NAME = os.getenv("DB_NAME")
+def get_database_url(migration=False):
+    def setting(name):
+        if migration:
+            return os.getenv(f"DB_MIGRATION_{name}", os.getenv(f"DB_{name}"))
+        return os.getenv(f"DB_{name}")
 
-DB_SSLMODE = os.getenv("DB_SSLMODE", "require")
-DATABASE_URL = URL.create(
-    "postgresql+psycopg2",
-    username=DB_USER,
-    password=DB_PASSWORD,
-    host=DB_HOST,
-    port=DB_PORT,
-    database=DB_NAME,
-    query={"sslmode": DB_SSLMODE},
-)
+    host, _, host_port = (setting("HOST") or "localhost").partition(":")
+    return URL.create(
+        "postgresql+psycopg2",
+        username=setting("USER"),
+        password=setting("PASSWORD"),
+        host=host,
+        port=int(setting("PORT") or host_port or "5432"),
+        database=os.getenv("DB_NAME"),
+        query={"sslmode": os.getenv("DB_SSLMODE", "require")},
+    )
+
+
+DATABASE_URL = get_database_url()
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
