@@ -33,8 +33,11 @@ jobs:
           [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$PREVIOUS_SHA" != "$GITHUB_SHA"
           git merge-base --is-ancestor "$PREVIOUS_SHA" "$GITHUB_SHA"
-          echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${PREVIOUS_SHA::7}" >> "$GITHUB_ENV"
-          docker manifest inspect "ghcr.io/stanislavhst-devops/wishlist-api:sha-${PREVIOUS_SHA::7}" >/dev/null
+          # Older images may return /version with APP_SHA=unknown; reject them before deployment.
+          image="ghcr.io/stanislavhst-devops/wishlist-api:sha-${PREVIOUS_SHA::7}"
+          docker manifest inspect "$image" >/dev/null
+          test "$(docker run --rm "$image" python -c 'import os; print(os.getenv("APP_SHA", ""))')" = "$PREVIOUS_SHA"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
       - name: Deploy previous image without database downgrade
         run: |
           test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
