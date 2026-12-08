@@ -66,3 +66,27 @@ Staging працює як [безкоштовний Web Service на Render](htt
 Третя ревізія Alembic `6e829b7c1a40` лише додає nullable-колонку `wishlists.details`. Поточна версія API читає стару `description`, якщо `details` порожня, і записує нове значення в обидві колонки. Стара версія API продовжує працювати зі старою колонкою. Видалення `description` не входить у цей крок: перед contract потрібні окрема перевірена викатка, звірка даних, резервна копія та підтверджена сумісність. Безперервність production поки не перевірена.
 
 8 грудня 2026 року на окремому порожньому локальному PostgreSQL 16 виконано `python -m alembic upgrade head`: пройшли всі три ревізії, `alembic_version=6e829b7c1a40`, у `wishlists` присутні `description` і `details`. Локальні `ruff check .` і `pytest -q` завершилися успішно: **8 тестів**. Це локальний доказ, не доказ міграції production.
+
+### Ролі бази та порядок деплою
+
+У кожному Neon-проєкті `neondb_owner` є власником схеми й виконує Alembic через **прямий** host. Роль `wishlist_app` створено SQL-запитом без членства в `neon_superuser`; вона не може створювати таблиці. API у staging підключено цією роллю через Neon **pooler**. GitHub environments зберігають окремі `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` і `DB_MIGRATION_HOST`; пароль не записано в репозиторій. У цьому PR після Alembic той самий migration job запускає `grant_app_role.py`: він дає API DML лише на `users`, `wishlists`, `wish_items`, `wish_item_statuses` та доступ до послідовностей, прибирає доступ до `alembic_version` і широкі майбутні grants. Якщо міграція або цей крок не проходять, Render deploy не запускається. На живому Neon цей новий скрипт ще не виконувався: PR не злитий.
+
+На ізольованому PostgreSQL 16 після `upgrade head` і `grant_app_role.py` перевірено: `SELECT`/`INSERT` для `wishlists` — `true`; `SELECT` для `alembic_version` і `CREATE` у схемі — `false`. Окремий login ролі API виконав `SELECT count(*) FROM wishlists`. Після перемикання **чинного staging** на цю роль зовнішні `GET /health` і `GET /wishlists` повернули HTTP 200; `/health` показав `redis=healthy`, `/wishlists` — JSON-масив. Production API ще не розгорнуто.
+
+### Ізольовані перевірки до злиття PR
+
+| Перевірка | Фактичний результат |
+| --- | --- |
+| Порожня база | Три ревізії до `6e829b7c1a40`; обидві колонки `description` і `details` наявні. |
+| База зі старою схемою та одним тестовим записом | `upgrade 097b917cc3f3`, вставка запису, `upgrade head`: кількість `wishlists` лишилася 1, старий текст лишився, `details` у старому рядку лишився `NULL`. Роль API після grants не має DDL і доступу до `alembic_version`. |
+| Локальний контейнер API, Redis недоступний | `/version` повернув тестовий SHA, `/health` — `status=healthy`, `redis=unhealthy`; `/wishlists` — HTTP 200 та JSON-масив з одним тестовим рядком; `restart_count=0`. |
+| Фактичний smoke скрипт | `.github/scripts/smoke.sh` пройшов проти цього контейнера з тестовим SHA. Сценарій не змінював живі сервіси. |
+| Локальна репетиція backup/restore | `pg_dump -Fc --no-owner --no-acl` PostgreSQL 16 і `pg_restore` в **окрему** тестову базу: 0,41 с; `users`: 1 рядок, останній id 1; `wishlists`: 1 рядок, останній id 1; `alembic_version=6e829b7c1a40` в обох базах. Це не копія production. |
+
+Для завдання 6 ще потрібні окремі реальні докази: backup/restore **production** Neon після появи даних, коротка недоступність Redis саме на staging із поверненням налаштування, а також проведений production rollback. Локальні перевірки не підміняють ці вимоги.
+
+Прапорці репозиторію `STAGING_ENABLED=false` і `PRODUCTION_ENABLED=false`: jobs деплою поки пропускаються. Production environment має Required reviewers (інший учасник команди) і Prevent self-review. Після злиття PR потрібні окреме ввімкнення, успішний запуск staging і незалежне схвалення production; поточний зелений CI підтверджує lint, тести та збірку PR-образу, а не деплой.
+
+### Бюджет з'єднань
+
+Зараз команда контейнера запускає один процес `uvicorn` без додаткових workers. SQLAlchemy `create_engine` у встановленій версії має `pool_size=5` і `max_overflow=10`: максимум **15** одночасних клієнтських з'єднань на процес. Для однієї копії Render це `1 × (5 + 10) × 1 = 15`. Прямий запит `SHOW max_connections` у кожному з двох Neon-проєктів повернув **901**; `15 / 901 ≈ 1,7%`. API використовує pooled host, а Alembic — direct host, бо PgBouncer працює в режимі транзакцій і не підходить для деяких міграцій; [документація Neon про pooler](https://neon.com/docs/connect/connection-pooling). При зміні кількості workers або копій цей розрахунок слід повторити.

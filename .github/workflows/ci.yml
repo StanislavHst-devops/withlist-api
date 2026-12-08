@@ -126,7 +126,7 @@ jobs:
       - name: Migrate staging database
         run: |
           test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
-          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" python -m alembic upgrade head
+          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" sh -c 'python -m alembic upgrade head && python grant_app_role.py'
       - name: Deploy staging image
         run: |
           test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
@@ -158,7 +158,7 @@ jobs:
       - name: Migrate production database
         run: |
           test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
-          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" python -m alembic upgrade head
+          docker run --rm -e DB_MIGRATION_HOST -e DB_MIGRATION_USER -e DB_MIGRATION_PASSWORD -e DB_NAME -e DB_SSLMODE "$IMAGE" sh -c 'python -m alembic upgrade head && python grant_app_role.py'
       - name: Deploy approved production image
         run: |
           test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
