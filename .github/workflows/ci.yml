@@ -122,6 +122,10 @@ jobs:
       API_URL: ${{ vars.API_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check staging deployment inputs before migration
+        run: |
+          test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
+          test -n "$DB_NAME" && test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
       - name: Select image built by this run
         run: echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - name: Migrate staging database
@@ -154,6 +158,10 @@ jobs:
       API_URL: ${{ vars.API_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check production deployment inputs before migration
+        run: |
+          test -n "$DB_MIGRATION_HOST" && test -n "$DB_MIGRATION_USER" && test -n "$DB_MIGRATION_PASSWORD"
+          test -n "$DB_NAME" && test -n "$RENDER_DEPLOY_HOOK" && test -n "$API_URL"
       - name: Select same image as staging
         run: echo "IMAGE=ghcr.io/stanislavhst-devops/wishlist-api:sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - name: Migrate production database
